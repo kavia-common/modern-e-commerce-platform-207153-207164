@@ -19,7 +19,10 @@
 const DEFAULT_BASE_URL =
   process.env.REACT_APP_API_BASE ||
   process.env.REACT_APP_BACKEND_URL ||
-  "http://localhost:3001";
+  // In Kavia preview environments, frontend/backed are usually reachable via the
+  // same origin reverse-proxy. Default to same-origin so fetch works without
+  // requiring custom env configuration.
+  (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
 
 const TOKEN_STORAGE_KEY = "retroshop_token";
 

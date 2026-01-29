@@ -9,6 +9,14 @@ const demoProducts = [
   { id: "p-retro-03", name: "Laser Mug", price: 19.5, description: "Caffeine at 60fps." },
 ];
 
+function priceToDollars(product) {
+  // Backend uses price_cents; demo data uses price in dollars.
+  if (!product) return 0;
+  if (Number.isFinite(Number(product.price_cents))) return Number(product.price_cents) / 100;
+  if (Number.isFinite(Number(product.price))) return Number(product.price);
+  return 0;
+}
+
 // PUBLIC_INTERFACE
 export default function StorePage() {
   /** Storefront product grid. */
@@ -77,7 +85,7 @@ export default function StorePage() {
             subtitle={p.description || "No description"}
             actions={
               <Badge tone="info">
-                ${Number(p.price ?? 0).toFixed(2)}
+                ${priceToDollars(p).toFixed(2)}
               </Badge>
             }
           >

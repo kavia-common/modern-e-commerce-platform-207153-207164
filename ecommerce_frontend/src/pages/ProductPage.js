@@ -9,6 +9,14 @@ const demoById = {
   "p-retro-03": { id: "p-retro-03", name: "Laser Mug", price: 19.5, description: "Caffeine at 60fps." },
 };
 
+function priceToDollars(product) {
+  // Backend uses price_cents; demo data uses price in dollars.
+  if (!product) return 0;
+  if (Number.isFinite(Number(product.price_cents))) return Number(product.price_cents) / 100;
+  if (Number.isFinite(Number(product.price))) return Number(product.price);
+  return 0;
+}
+
 // PUBLIC_INTERFACE
 export default function ProductPage() {
   /** Product detail + add-to-cart helper. */
@@ -74,7 +82,7 @@ export default function ProductPage() {
         <Card
           title={product.name || product.title || "Product"}
           subtitle={product.description || "No description"}
-          actions={<div className="price-tag">${Number(product.price ?? 0).toFixed(2)}</div>}
+          actions={<div className="price-tag">${priceToDollars(product).toFixed(2)}</div>}
         >
           <div className="row">
             <Input
