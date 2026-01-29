@@ -1,8 +1,19 @@
 /**
- * Minimal fetch-based API client.
- * NOTE: backend OpenAPI currently exposes only GET /, but the UI is prepared for
- * typical e-commerce endpoints (products/cart/auth/orders/admin). If those
- * endpoints are added on the backend, wiring is already done here.
+ * Minimal fetch-based API client for the RetroShop frontend.
+ *
+ * This client is aligned with the FastAPI backend in ecommerce_backend:
+ * - Auth:    POST /auth/register, POST /auth/login, GET /auth/me
+ * - Products:GET /products, GET /products/{id}
+ * - Cart:    GET /cart, PUT /cart/items, DELETE /cart/items/{product_id}, DELETE /cart
+ * - Orders:  POST /orders/checkout, GET /orders, GET /orders/{order_id}
+ * - Admin:   /admin/products*, /admin/orders*
+ *
+ * Configure the backend base URL via:
+ *  - REACT_APP_API_BASE, or
+ *  - REACT_APP_BACKEND_URL
+ *
+ * Example:
+ *  REACT_APP_API_BASE=https://<your-backend-preview>
  */
 
 const DEFAULT_BASE_URL =
@@ -103,28 +114,39 @@ export const api = {
   getProduct: (id) => request(`/products/${encodeURIComponent(id)}`, { method: "GET", auth: false }),
 
   /** Auth */
-  login: (email, password) => request("/auth/login", { method: "POST", body: { email, password }, auth: false }),
-  signup: (email, password) => request("/auth/signup", { method: "POST", body: { email, password }, auth: false }),
+  register: (email, password, fullName) =>
+    request("/auth/register", {
+      method: "POST",
+      body: { email, password, full_name: fullName || null },
+      auth: false,
+    }),
+  login: (email, password) =>
+    request("/auth/login", { method: "POST", body: { email, password }, auth: false }),
   me: () => request("/auth/me", { method: "GET" }),
 
   /** Cart */
   getCart: () => request("/cart", { method: "GET" }),
-  addToCart: (productId, quantity) =>
-    request("/cart/items", { method: "POST", body: { product_id: productId, quantity } }),
-  updateCartItem: (itemId, quantity) =>
-    request(`/cart/items/${encodeURIComponent(itemId)}`, { method: "PUT", body: { quantity } }),
-  removeCartItem: (itemId) => request(`/cart/items/${encodeURIComponent(itemId)}`, { method: "DELETE" }),
+  upsertCartItem: (productId, quantity) =>
+    request("/cart/items", { method: "PUT", body: { product_id: productId, quantity } }),
+  removeCartItemByProductId: (productId) =>
+    request(`/cart/items/${encodeURIComponent(productId)}`, { method: "DELETE" }),
+  clearCart: () => request("/cart", { method: "DELETE" }),
 
   /** Orders */
-  createOrder: () => request("/orders", { method: "POST" }),
+  checkout: ({ taxCents = 0, shippingCents = 0 } = {}) =>
+    request("/orders/checkout", { method: "POST", body: { tax_cents: taxCents, shipping_cents: shippingCents } }),
   listMyOrders: () => request("/orders", { method: "GET" }),
   getOrder: (id) => request(`/orders/${encodeURIComponent(id)}`, { method: "GET" }),
 
   /** Admin */
   adminListOrders: () => request("/admin/orders", { method: "GET" }),
+  adminGetOrder: (orderId) => request(`/admin/orders/${encodeURIComponent(orderId)}`, { method: "GET" }),
+  adminUpdateOrderStatus: (orderId, status) =>
+    request(`/admin/orders/${encodeURIComponent(orderId)}/status`, { method: "PATCH", body: { status } }),
+
   adminListProducts: () => request("/admin/products", { method: "GET" }),
   adminCreateProduct: (product) => request("/admin/products", { method: "POST", body: product }),
   adminUpdateProduct: (id, product) =>
-    request(`/admin/products/${encodeURIComponent(id)}`, { method: "PUT", body: product }),
+    request(`/admin/products/${encodeURIComponent(id)}`, { method: "PATCH", body: product }),
   adminDeleteProduct: (id) => request(`/admin/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
 };

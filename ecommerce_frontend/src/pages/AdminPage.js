@@ -2,13 +2,33 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { Button, Card, EmptyState, Input } from "../components/ui";
 
+function dollarsToCents(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round(n * 100);
+}
+
+function centsToDollars(cents) {
+  const n = Number(cents);
+  if (!Number.isFinite(n)) return 0;
+  return n / 100;
+}
+
 // PUBLIC_INTERFACE
 export default function AdminPage() {
-  /** Admin: manage products and view orders (if backend supports). */
+  /** Admin: manage products and view orders (backend-backed). */
   const [products, setProducts] = useState({ loading: true, error: null, data: [] });
   const [orders, setOrders] = useState({ loading: true, error: null, data: [] });
 
-  const [newProduct, setNewProduct] = useState({ name: "", price: "", description: "" });
+  const [newProduct, setNewProduct] = useState({
+    name: "",
+    price: "",
+    description: "",
+    sku: "",
+    stock_quantity: "10",
+    image_url: "",
+    is_active: true,
+  });
   const [createState, setCreateState] = useState({ loading: false, error: null });
 
   const load = async () => {
@@ -39,23 +59,43 @@ export default function AdminPage() {
     e.preventDefault();
     setCreateState({ loading: true, error: null });
 
-    const price = Number(newProduct.price);
     if (!newProduct.name.trim()) {
       setCreateState({ loading: false, error: "Name is required." });
       return;
     }
-    if (!Number.isFinite(price) || price < 0) {
-      setCreateState({ loading: false, error: "Price must be a valid number." });
+
+    const priceCents = dollarsToCents(newProduct.price);
+    if (priceCents === null) {
+      setCreateState({ loading: false, error: "Price must be a valid non-negative number." });
+      return;
+    }
+
+    const stock = Number(newProduct.stock_quantity);
+    if (!Number.isFinite(stock) || stock < 0) {
+      setCreateState({ loading: false, error: "Stock quantity must be a valid non-negative number." });
       return;
     }
 
     try {
       await api.adminCreateProduct({
+        sku: newProduct.sku.trim() || null,
         name: newProduct.name.trim(),
-        price,
-        description: newProduct.description.trim(),
+        description: newProduct.description.trim() || null,
+        price_cents: priceCents,
+        currency: "USD",
+        image_url: newProduct.image_url.trim() || null,
+        stock_quantity: stock,
+        is_active: Boolean(newProduct.is_active),
       });
-      setNewProduct({ name: "", price: "", description: "" });
+      setNewProduct({
+        name: "",
+        price: "",
+        description: "",
+        sku: "",
+        stock_quantity: "10",
+        image_url: "",
+        is_active: true,
+      });
       await load();
       setCreateState({ loading: false, error: null });
     } catch (e2) {
@@ -67,7 +107,9 @@ export default function AdminPage() {
     <div className="stack">
       <div className="page-title-row">
         <h1 className="h2">Admin</h1>
-        <Button variant="ghost" onClick={load}>Refresh</Button>
+        <Button variant="ghost" onClick={load}>
+          Refresh
+        </Button>
       </div>
 
       <div className="grid-2">
@@ -79,14 +121,32 @@ export default function AdminPage() {
               onChange={(e) => setNewProduct((s) => ({ ...s, name: e.target.value }))}
             />
             <Input
-              label="Price"
+              label="SKU (optional)"
+              value={newProduct.sku}
+              onChange={(e) => setNewProduct((s) => ({ ...s, sku: e.target.value }))}
+            />
+            <Input
+              label="Price (USD)"
               type="number"
               step="0.01"
               value={newProduct.price}
               onChange={(e) => setNewProduct((s) => ({ ...s, price: e.target.value }))}
             />
             <Input
-              label="Description"
+              label="Stock quantity"
+              type="number"
+              step="1"
+              min="0"
+              value={newProduct.stock_quantity}
+              onChange={(e) => setNewProduct((s) => ({ ...s, stock_quantity: e.target.value }))}
+            />
+            <Input
+              label="Image URL (optional)"
+              value={newProduct.image_url}
+              onChange={(e) => setNewProduct((s) => ({ ...s, image_url: e.target.value }))}
+            />
+            <Input
+              label="Description (optional)"
               value={newProduct.description}
               onChange={(e) => setNewProduct((s) => ({ ...s, description: e.target.value }))}
             />
@@ -101,7 +161,7 @@ export default function AdminPage() {
 
         <Card title="Backend status" subtitle="Quick connectivity check.">
           <div className="muted">
-            This UI expects admin endpoints under <code>/admin</code>. If missing, you will see errors below.
+            Admin endpoints require an <code>admin</code> JWT (user.role=admin).
           </div>
         </Card>
       </div>
@@ -114,10 +174,11 @@ export default function AdminPage() {
         ) : null}
         <div className="table">
           {products.data?.map((p) => (
-            <div className="table-row" key={p.id || p.product_id || JSON.stringify(p)}>
-              <div className="table-cell strong">{p.name || p.title || "—"}</div>
-              <div className="table-cell">${Number(p.price ?? 0).toFixed(2)}</div>
-              <div className="table-cell muted">{p.id || p.product_id || "—"}</div>
+            <div className="table-row" key={p.id || JSON.stringify(p)}>
+              <div className="table-cell strong">{p.name || "—"}</div>
+              <div className="table-cell">${centsToDollars(p.price_cents).toFixed(2)}</div>
+              <div className="table-cell muted">Stock: {Number(p.stock_quantity ?? 0)}</div>
+              <div className="table-cell muted">{p.is_active ? "Active" : "Inactive"}</div>
             </div>
           ))}
         </div>
@@ -131,10 +192,12 @@ export default function AdminPage() {
         ) : null}
         <div className="table">
           {orders.data?.map((o) => (
-            <div className="table-row" key={o.id || o.order_id || JSON.stringify(o)}>
-              <div className="table-cell strong">#{o.id || o.order_id || "—"}</div>
+            <div className="table-row" key={o.id || JSON.stringify(o)}>
+              <div className="table-cell strong">#{o.id ?? "—"}</div>
               <div className="table-cell">{o.status || "—"}</div>
-              <div className="table-cell">${Number(o.total ?? 0).toFixed(2)}</div>
+              <div className="table-cell">
+                ${centsToDollars(o.total_cents).toFixed(2)}
+              </div>
             </div>
           ))}
         </div>

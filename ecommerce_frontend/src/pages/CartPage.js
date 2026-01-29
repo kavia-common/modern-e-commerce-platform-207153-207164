@@ -22,6 +22,14 @@ function writeLocalCart(items) {
   }
 }
 
+function priceFromProduct(product) {
+  // Backend uses price_cents; demo data uses price in dollars.
+  if (!product) return 0;
+  if (Number.isFinite(Number(product.price_cents))) return Number(product.price_cents) / 100;
+  if (Number.isFinite(Number(product.price))) return Number(product.price);
+  return 0;
+}
+
 // PUBLIC_INTERFACE
 export default function CartPage() {
   /** Cart UI; uses backend if available, otherwise localStorage fallback. */
@@ -51,7 +59,7 @@ export default function CartPage() {
     setState({ loading: true, error: null, items: [] });
     try {
       const cart = await api.getCart();
-      const items = cart?.items || cart || [];
+      const items = cart?.items || [];
       setMode("backend");
       setState({ loading: false, error: null, items });
     } catch (e) {
@@ -70,7 +78,7 @@ export default function CartPage() {
 
   const subtotal = useMemo(() => {
     return items.reduce((sum, it) => {
-      const price = Number(it.product?.price ?? it.price ?? 0);
+      const price = priceFromProduct(it.product);
       const q = Number(it.quantity ?? 1);
       return sum + price * q;
     }, 0);
@@ -82,7 +90,8 @@ export default function CartPage() {
 
     if (mode === "backend") {
       try {
-        await api.updateCartItem(item.id, q);
+        // Backend is keyed by (cart_id, product_id). Upsert requires product_id.
+        await api.upsertCartItem(item.product?.id, q);
         await load();
         return;
       } catch {
@@ -98,7 +107,7 @@ export default function CartPage() {
   const removeItem = async (item) => {
     if (mode === "backend") {
       try {
-        await api.removeCartItem(item.id);
+        await api.removeCartItemByProductId(item.product?.id);
         await load();
         return;
       } catch {
@@ -113,7 +122,7 @@ export default function CartPage() {
   const onCheckout = async () => {
     setCheckout({ loading: true, error: null, ok: false });
     try {
-      await api.createOrder();
+      await api.checkout({ taxCents: 0, shippingCents: 0 });
       setCheckout({ loading: false, error: null, ok: true });
       // clear local cart
       writeLocalCart([]);
@@ -127,7 +136,9 @@ export default function CartPage() {
     <div className="stack">
       <div className="page-title-row">
         <h1 className="h2">Cart</h1>
-        <div className="muted">Mode: <strong>{mode === "backend" ? "Backend" : "Local"}</strong></div>
+        <div className="muted">
+          Mode: <strong>{mode === "backend" ? "Backend" : "Local"}</strong>
+        </div>
       </div>
 
       {state.error ? (
@@ -142,16 +153,20 @@ export default function CartPage() {
         <EmptyState
           title="Your cart is empty"
           description="Add something neon and come back."
-          action={<Button as="link" to="/" variant="primary">Browse products</Button>}
+          action={
+            <Button as="link" to="/" variant="primary">
+              Browse products
+            </Button>
+          }
         />
       ) : null}
 
       {items.map((it) => (
         <Card
-          key={it.id}
+          key={it.product?.id ?? it.id}
           title={it.product?.name || it.product?.title || it.name || "Item"}
           subtitle={it.product?.description || ""}
-          actions={<div className="price-tag">${Number(it.product?.price ?? it.price ?? 0).toFixed(2)}</div>}
+          actions={<div className="price-tag">${priceFromProduct(it.product).toFixed(2)}</div>}
         >
           <div className="row">
             <Input
@@ -162,24 +177,29 @@ export default function CartPage() {
               onChange={(e) => updateQty(it, e.target.value)}
             />
             <div className="spacer" />
-            <Button variant="ghost" onClick={() => removeItem(it)}>Remove</Button>
+            <Button variant="ghost" onClick={() => removeItem(it)}>
+              Remove
+            </Button>
           </div>
         </Card>
       ))}
 
       {items.length ? (
-        <Card
-          title="Summary"
-          actions={<div className="price-tag">${subtotal.toFixed(2)}</div>}
-        >
+        <Card title="Summary" actions={<div className="price-tag">${subtotal.toFixed(2)}</div>}>
           <div className="row">
-            <Button as="link" to="/" variant="ghost">Continue shopping</Button>
+            <Button as="link" to="/" variant="ghost">
+              Continue shopping
+            </Button>
             <div className="spacer" />
             <Button onClick={onCheckout} disabled={checkout.loading} variant="primary">
               {checkout.loading ? "Placing order…" : "Checkout"}
             </Button>
           </div>
-          {checkout.error ? <div className="field-error" role="alert">{checkout.error}</div> : null}
+          {checkout.error ? (
+            <div className="field-error" role="alert">
+              {checkout.error}
+            </div>
+          ) : null}
         </Card>
       ) : null}
     </div>
